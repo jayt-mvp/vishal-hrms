@@ -1,0 +1,32 @@
+{
+  "name": "@hrms/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../.env src/local/server.ts",
+    "db:init": "tsx --env-file=../.env src/local/initDb.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node scripts/dynamodb-local.mjs && DYNAMODB_ENDPOINT=http://localhost:${DYNAMODB_TEST_PORT:-8010} AUTH_MODE=dev STORAGE_MODE=local CRYPTO_MODE=local TABLE_PREFIX=ve-hrms-test tsx --env-file-if-exists=../.env --test --test-concurrency=1 src/*.test.ts src/**/*.test.ts",
+    "auth:create-user": "tsx --env-file-if-exists=../.env src/scripts/createUser.ts",
+    "masters:seed-designations": "tsx --env-file-if-exists=../.env src/scripts/seedDesignations.ts",
+    "storage:copy-local-to-s3": "tsx --env-file-if-exists=../.env src/scripts/copyLocalStorage.ts",
+    "tables:migrate": "tsx --env-file-if-exists=../.env src/scripts/migrateTables.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1179.0",
+    "@aws-sdk/client-dynamodb": "^3.1178.0",
+    "@aws-sdk/client-kms": "^3.1178.0",
+    "@aws-sdk/client-lambda": "^3.1178.0",
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/lib-dynamodb": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
+    "@hrms/shared": "*"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.164",
+    "@types/node": "^22.15.0",
+    "aws-jwt-verify": "^5.2.1",
+    "tsx": "^4.20.0"
+  }
+}

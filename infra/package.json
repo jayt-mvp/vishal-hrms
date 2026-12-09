@@ -1,0 +1,26 @@
+{
+  "name": "@hrms/infra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "synth": "node scripts/cdk.mjs synth --quiet",
+    "diff": "node scripts/cdk.mjs diff",
+    "deploy": "node scripts/cdk.mjs deploy --all --require-approval broadening --outputs-file cdk-outputs.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "deploy:prod": "node scripts/cdk.mjs deploy --all -c stage=prod --require-approval broadening --outputs-file cdk-outputs-prod.json",
+    "deploy:auth": "node scripts/cdk.mjs deploy 'VeHrmsAuth-*' --require-approval broadening --outputs-file cdk-outputs.json",
+    "bootstrap": "node scripts/cdk.mjs bootstrap"
+  },
+  "dependencies": {
+    "@hrms/shared": "*",
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "aws-cdk": "^2.1100.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.20.0"
+  }
+}

@@ -1,0 +1,370 @@
+/* App-wide touches on top of the Mantine theme (theme.ts) */
+:root {
+  --ve-navy: #14407b;
+  --ve-navy-deep: #0f3363;
+  --ve-page: #f5f7fb;
+  --ve-gutter: 16px;
+}
+@media (min-width: 48em) {
+  :root {
+    --ve-gutter: 28px;
+  }
+}
+body {
+  background: var(--ve-page);
+}
+
+/* ---------- Sidebar (VE navy, full height) ---------- */
+.ve-nav {
+  background: var(--ve-navy);
+  border-right: 0;
+  color: #fff;
+}
+.ve-nav-logo {
+  display: block;
+  height: 44px;
+  width: auto;
+}
+.ve-nav-divider {
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.ve-nav-section {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+}
+.ve-nav-section:hover,
+.ve-nav-section[data-current] {
+  color: #fff;
+}
+.ve-nav-link {
+  color: rgba(255, 255, 255, 0.86);
+  border-radius: 6px;
+  font-size: 14px;
+}
+.ve-nav-link:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.ve-nav-link[data-active],
+.ve-nav-link[data-active]:hover {
+  background: var(--mantine-color-brand-5);
+  color: #fff;
+}
+.ve-nav-phase {
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+/* ---------- Page header strip (breadcrumb, title, actions) ---------- */
+.ve-content {
+  padding: var(--ve-gutter);
+}
+.ve-page-header {
+  margin: calc(var(--ve-gutter) * -1) calc(var(--ve-gutter) * -1) var(--ve-gutter);
+  padding: 14px var(--ve-gutter) 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--mantine-color-gray-3);
+  /* stays on top while the page scrolls; under the phone top bar, below menus/modals (portals, z 200+) */
+  position: sticky;
+  top: var(--app-shell-header-offset, 0px);
+  z-index: 90;
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);
+}
+
+/* ---------- Employee code tag (page header) ---------- */
+.ve-emp-code {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border: 1px solid var(--mantine-color-brand-2);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-brand-0);
+  overflow: hidden;
+}
+.ve-emp-code__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 10px;
+  background: var(--mantine-color-brand-7);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ve-emp-code__value {
+  padding: 0 8px 0 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--mantine-color-brand-8);
+}
+
+/* ---------- KPI tiles ---------- */
+.ve-kpi[data-tone='brand'] {
+  background: var(--mantine-color-brand-0);
+  border-color: var(--mantine-color-brand-2);
+}
+.ve-kpi[data-tone='warm'] {
+  background: #fbf3ec;
+  border-color: #efd5bf;
+}
+
+/* ---------- Sign-in: navy brand panel beside the form on wide screens ---------- */
+.ve-login {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: 1fr;
+  background: var(--ve-page);
+}
+.ve-login-brand {
+  display: none;
+}
+@media (min-width: 62em) {
+  .ve-login {
+    grid-template-columns: minmax(380px, 5fr) 7fr;
+  }
+  .ve-login-brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 48px;
+    color: #fff;
+    background:
+      radial-gradient(120% 80% at 0% 0%, rgba(255, 255, 255, 0.1), transparent 55%),
+      linear-gradient(200deg, var(--ve-navy) 0%, var(--ve-navy-deep) 75%, #0a264b 100%);
+  }
+  .ve-login-form-logo {
+    display: none;
+  }
+}
+.ve-login-card {
+  border-color: var(--mantine-color-gray-2);
+}
+.ve-login-feature-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+
+/* ---------- Collapse button + collapsed (icon-only) sidebar ---------- */
+.ve-nav-toggle {
+  color: rgba(255, 255, 255, 0.8);
+}
+.ve-nav-toggle:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.ve-nav-rail-link {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 40px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.86);
+}
+.ve-nav-rail-link:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+.ve-nav-rail-link[data-active] {
+  background: var(--mantine-color-brand-5);
+  color: #fff;
+}
+.ve-nav-rail-group {
+  position: relative;
+  padding-top: 10px;
+}
+.ve-nav-rail-group::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18px;
+  right: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+/* smooth width change when collapsing */
+.ve-nav,
+.mantine-AppShell-main {
+  transition-property: width, padding-left, transform;
+}
+
+/* ---------- Modals ---------- */
+.ve-modal-header {
+  border-bottom: 1px solid var(--mantine-color-gray-2);
+  margin-bottom: var(--mantine-spacing-md);
+  min-height: 60px;
+}
+.ve-modal-title {
+  font-family: var(--mantine-font-family-headings);
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 600;
+  color: var(--mantine-color-black);
+}
+.ve-modal-body {
+  padding-top: 0;
+}
+/* help text sits under the box (theme.ts) – keep a little air above it */
+.mantine-InputWrapper-description {
+  margin-top: 4px;
+}
+
+/* Line-item tiles inside cards (site page overview): tinted, bordered, lift on hover */
+.ve-tile {
+  background: var(--mantine-color-gray-0);
+  border: 1px solid var(--mantine-color-gray-2);
+  transition: box-shadow 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.ve-tile:hover {
+  background: var(--mantine-color-white);
+  border-color: var(--mantine-color-brand-2);
+  box-shadow: var(--mantine-shadow-sm);
+}
+/* Tile list taller than 3 tiles: thin inner scrollbar */
+.ve-tile-scroll {
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mantine-color-gray-4) transparent;
+  overscroll-behavior: contain;
+}
+
+/* ---- resizable table columns (lib/columnResize.ts) ---- */
+table thead th { position: relative; }
+.ve-col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 2;
+}
+.ve-col-resize::after {
+  content: '';
+  position: absolute;
+  top: 22%;
+  bottom: 22%;
+  right: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--mantine-color-gray-4);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+table thead:hover .ve-col-resize::after { opacity: 0.6; }
+.ve-col-resize:hover::after,
+.ve-col-resize.is-active::after { opacity: 1; background: var(--mantine-color-brand-6); }
+body.ve-col-resizing, body.ve-col-resizing * { cursor: col-resize !important; user-select: none !important; }
+/* fixed widths: long words wrap inside the column instead of spilling over */
+table.ve-cols-fixed th, table.ve-cols-fixed td { overflow-wrap: anywhere; }
+
+/* ---- history timeline (employees/History.tsx): one event per row; alternating sides when wide ---- */
+.ve-tl { container-type: inline-size; }
+.ve-tl-list { list-style: none; margin: 0; padding: 0; position: relative; }
+.ve-tl-list::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 14px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--mantine-color-gray-3);
+}
+.ve-tl-item { position: relative; padding-left: 46px; padding-bottom: 14px; }
+.ve-tl-item:last-child { padding-bottom: 0; }
+.ve-tl-dot {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 1px var(--mantine-color-gray-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+.ve-tl-card {
+  position: relative;
+  background: #fff;
+  border: 1px solid var(--mantine-color-gray-3);
+  border-top-width: 3px;
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-shadow: var(--mantine-shadow-xs);
+}
+/* small pointer from the card to the line */
+.ve-tl-card::before {
+  content: '';
+  position: absolute;
+  top: 16px;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-left: 1px solid var(--mantine-color-gray-3);
+  border-bottom: 1px solid var(--mantine-color-gray-3);
+  transform: rotate(45deg);
+}
+.ve-tl-changes { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--mantine-color-gray-3); }
+.ve-tl-when { display: none; }
+
+@container (min-width: 640px) {
+  .ve-tl-list::before { left: 50%; transform: translateX(-50%); }
+  .ve-tl-item { width: 50%; padding-left: 0; padding-bottom: 18px; }
+  .ve-tl-left { padding-right: 38px; }
+  .ve-tl-right { margin-left: 50%; padding-left: 38px; }
+  .ve-tl-left .ve-tl-dot { left: auto; right: -15.5px; }
+  .ve-tl-right .ve-tl-dot { left: -15.5px; }
+  .ve-tl-left .ve-tl-card::before {
+    left: auto;
+    right: -7px;
+    border-left: 0;
+    border-bottom: 0;
+    border-right: 1px solid var(--mantine-color-gray-3);
+    border-top: 1px solid var(--mantine-color-gray-3);
+  }
+  /* date and time sit on the other side of the line, level with the dot */
+  .ve-tl-when { display: block; position: absolute; top: 15px; white-space: nowrap; }
+  .ve-tl-left .ve-tl-when { left: calc(100% + 26px); }
+  .ve-tl-right .ve-tl-when { right: calc(100% + 26px); }
+  .ve-tl-when-inline { display: none; }
+}
+
+/* Aadhaar / bank account boxes (RegisterPage SecretNumberInput): digits drawn as dots until the eye is clicked */
+.ve-secret:not(:placeholder-shown) { -webkit-text-security: disc; font-family: Verdana, Tahoma, sans-serif; letter-spacing: 0.12em; }
+/* the saved number's dots ("•••• •••• 6581") read as a value, not a grey hint */
+.ve-secret-saved::placeholder { color: var(--mantine-color-text); opacity: 0.75; letter-spacing: 0.06em; }
+
+/* Edit mode (Super Admin correcting, Site HR's change request): coloured frame around the form.
+   Orange = being edited; Site HR's request turns blue while with HO and red when rejected. */
+.ve-edit-card {
+  --ve-edit: var(--mantine-color-orange-5);
+  --ve-edit-soft: var(--mantine-color-orange-3);
+  border-top: 4px solid var(--ve-edit);
+  box-shadow: 0 0 0 1px var(--ve-edit-soft), 0 4px 14px color-mix(in srgb, var(--ve-edit) 10%, transparent);
+}
+.ve-edit-card--blue { --ve-edit: var(--mantine-color-blue-5); --ve-edit-soft: var(--mantine-color-blue-3); }
+.ve-edit-card--red { --ve-edit: var(--mantine-color-red-5); --ve-edit-soft: var(--mantine-color-red-3); }

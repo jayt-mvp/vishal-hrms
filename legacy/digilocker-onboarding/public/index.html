@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4e9c">
+  <title>Employee Onboarding · DigiLocker</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="/icon.svg" alt="" width="28" height="28"> HRMS Onboarding</div>
+    <button id="logout" class="link" hidden>Disconnect</button>
+  </header>
+
+  <div id="mock-banner" class="banner warn" hidden>
+    Mock mode: you are using a fake DigiLocker with sample data. Set <code>DIGILOCKER_MOCK=false</code> to use the real one.
+  </div>
+  <div id="error" class="banner error" role="alert" hidden></div>
+
+  <main>
+    <!-- Step 1: not connected -->
+    <section id="view-connect" class="card hero" hidden>
+      <h1>Verify your documents</h1>
+      <p>Share your ID and certificates straight from DigiLocker. You'll sign in on DigiLocker and choose to allow access. We never see your DigiLocker password or OTP.</p>
+      <ul class="checks">
+        <li>Name, date of birth and gender</li>
+        <li>Aadhaar (masked: only the last 4 digits are kept) and address</li>
+        <li>Issued documents such as PAN, marksheets, degree and driving licence</li>
+      </ul>
+      <a class="btn primary" href="/auth/digilocker">Continue with DigiLocker</a>
+      <p class="fine">You can revoke access anytime from your DigiLocker account.</p>
+    </section>
+
+    <!-- Step 2: connected -->
+    <section id="view-review" hidden>
+      <div class="card">
+        <div class="row-between">
+          <h2>Your details</h2>
+          <span class="pill ok">Verified via DigiLocker</span>
+        </div>
+        <div class="profile">
+          <img id="photo" class="photo" alt="Photo from eAadhaar" hidden>
+          <dl id="profile" class="kv"></dl>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h2>Issued documents</h2>
+          <span id="doc-count" class="muted"></span>
+        </div>
+        <p class="muted small">Pick the documents to attach to your employee record.</p>
+        <ul id="docs" class="docs"><li class="muted">Loading…</li></ul>
+      </div>
+
+      <form id="submit-form" class="card">
+        <h2>Link to your employee record</h2>
+        <label>Employee code
+          <input name="employeeCode" required maxlength="50" autocomplete="off" placeholder="e.g. EMP-1042">
+        </label>
+        <label>Work email (optional)
+          <input name="email" type="email" maxlength="200" placeholder="name@company.com">
+        </label>
+        <label class="consent">
+          <input type="checkbox" name="consent" required>
+          <span>I agree to share the selected documents with HR for employment verification.</span>
+        </label>
+        <button class="btn primary" type="submit">Submit to HR</button>
+      </form>
+    </section>
+
+    <!-- Step 3: done -->
+    <section id="view-done" class="card hero" hidden>
+      <h1>All set ✓</h1>
+      <p>Your verified details were sent to HR.</p>
+      <dl id="done-summary" class="kv"></dl>
+      <button id="restart" class="btn">Start over</button>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

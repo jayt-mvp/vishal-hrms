@@ -1,0 +1,35 @@
+{
+  "name": "ve-hrms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VE / VEPL HRMS \u2013 onboarding, KYC approval, biometric attendance, payroll",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend",
+    "infra"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:init": "npm run db:init -w backend",
+    "dev": "npm run db:init && concurrently -k -n api,web -c blue,green \"npm run dev -w backend\" \"npm run dev -w frontend\"",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build -w frontend",
+    "synth": "npm run synth -w infra",
+    "deploy": "npm run build && npm run deploy -w infra",
+    "deploy:prod": "npm run build && npm run deploy:prod -w infra",
+    "deploy:auth": "npm run deploy:auth -w infra",
+    "auth:create-user": "npm run auth:create-user -w backend --",
+    "masters:seed-designations": "npm run masters:seed-designations -w backend --",
+    "storage:copy-local-to-s3": "npm run storage:copy-local-to-s3 -w backend --",
+    "tables:migrate": "npm run tables:migrate -w backend --"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0",
+    "typescript": "~5.9.3"
+  }
+}
