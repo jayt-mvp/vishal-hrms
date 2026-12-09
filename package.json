@@ -28,6 +28,7 @@
     "storage:copy-local-to-s3": "npm run storage:copy-local-to-s3 -w backend --",
     "tables:migrate": "npm run tables:migrate -w backend --"
   },
+  
   "devDependencies": {
     "concurrently": "^9.2.0",
     "typescript": "~5.9.3"
