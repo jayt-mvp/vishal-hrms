@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BatchWriteCommand, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
-import { EMPLOYEE_STATUS, employeePhoto, type Employee, type EmployeeStatus, type EmployeeSummary, type ServicePeriod } from '@hrms/shared';
+import { EMPLOYEE_STATUS, employeePhoto, isIncompleteDraft, type Employee, type EmployeeStatus, type EmployeeSummary, type ServicePeriod } from '@hrms/shared';
 import { auditItem, type AuditActor, type AuditEntry } from './audit.ts';
 import { decryptField, encryptField, hmac } from './crypto.ts';
 import { ddb, T } from './db.ts';
@@ -100,13 +100,16 @@ async function queryAll(index: 'GSI1' | 'GSI2', pk: string): Promise<EmployeeRec
   return out;
 }
 
-/** Employees of the given sites (Site HR) or, for all-site roles, by status. */
-export async function listEmployees(sites: string[] | null, status?: EmployeeStatus): Promise<Employee[]> {
+/**
+ * Employees of the given sites (Site HR) or, for all-site roles, by status. Never the ones removed
+ * by the Super Admin, nor drafts still without the basics (isIncompleteDraft, 10 Dec 2026) unless
+ * `incomplete` asks for them (the nightly discard).
+ */
+export async function listEmployees(sites: string[] | null, status?: EmployeeStatus, o: { incomplete?: boolean } = {}): Promise<Employee[]> {
   let rows: EmployeeRecord[];
   if (sites) rows = (await Promise.all(sites.map((s) => queryAll('GSI2', `EMPSITE#${s}`)))).flat();
   else rows = (await Promise.all((status ? [status] : EMPLOYEE_STATUS).map((st) => queryAll('GSI1', `EMPSTATUS#${st}`)))).flat();
-  // exited employees removed by the Super Admin are kept but never listed
-  return rows.filter((r) => !r.removed).map(publicEmployee);
+  return rows.filter((r) => !r.removed && (o.incomplete || !isIncompleteDraft(r))).map(publicEmployee);
 }
 
 // ---------- Work history (employee-work-history table) ----------

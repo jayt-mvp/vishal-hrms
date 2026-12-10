@@ -77,6 +77,7 @@ import { key } from '../lib/table.ts';
 import { exitQueueDelete, exitQueuePut } from '../lib/exits.ts';
 import { withEndedPeriod } from '../lib/servicePeriods.ts';
 import { listEmployeeDocs } from '../lib/employeeDocs.ts';
+import { discardDraft } from '../lib/drafts.ts';
 import { checkRotatedCopy, jpgName, requireRotate, rotateUploadUrl, turnLabel } from '../lib/rotate.ts';
 import { getStatutory } from './settings.ts';
 import { companyItem, getCompany, listCompanies } from '../lib/companies.ts';
@@ -687,7 +688,7 @@ export const rotateConfirm: Handler = async (req) => {
 export async function emergencyMobileProblem(e: Pick<Employee, 'id' | 'mobile' | 'emergencyMobile'>): Promise<string | undefined> {
   if (!e.emergencyMobile) return undefined;
   if (e.emergencyMobile === e.mobile) return EMERGENCY_SAME_AS_OWN;
-  const others = await listEmployees(null);
+  const others = await listEmployees(null, undefined, { incomplete: true }); // a registration still being started counts too
   return others.some((o) => o.id !== e.id && o.status !== 'EXITED' && o.mobile === e.emergencyMobile) ? EMERGENCY_IS_EMPLOYEE : undefined;
 }
 
@@ -1005,10 +1006,7 @@ export const remove: Handler = async (req) => {
   // a rejoin draft is a returning employee's record – never deleted; Cancel rejoin puts it back
   if (before.rejoin) throw conflict('This employee is rejoining – use Cancel rejoin to put the record back to Exited');
   if (before.status === 'DRAFT') {
-    const others = await listEmployeeDocs(before.id); // read first: their rows go with the record
-    await deleteDraft(before, actor(req), `Deleted the draft registration of ${describe(before)}${reason ? ` – ${reason}` : ''}`);
-    const files = [...Object.values(before.docs ?? {}).map((d) => d?.key), ...others.map((d) => d.key)].filter((k): k is string => Boolean(k));
-    await Promise.all(files.map((k) => deleteObject(k).catch(() => undefined))); // a leftover file is harmless; the record is gone
+    await discardDraft(before, actor(req), `Deleted the draft registration of ${describe(before)}${reason ? ` – ${reason}` : ''}`);
     return { deleted: true, permanent: true };
   }
   if (before.status === 'EXITED') {

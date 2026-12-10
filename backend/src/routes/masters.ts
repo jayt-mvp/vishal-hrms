@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MASTER_ID_FIELD, MASTER_LABELS, MASTER_SEARCH_TEXT, MASTER_VALIDATORS, matchesSearch, paginate, type Designation, type MasterErrors, type MasterKind, type MasterTypes } from '@hrms/shared';
+import { MASTER_ID_FIELD, MASTER_LABELS, MASTER_SEARCH_TEXT, MASTER_VALIDATORS, matchesSearch, paginate, siteCompanies, type Designation, type Site, type MasterErrors, type MasterKind, type MasterTypes } from '@hrms/shared';
 import { optionalPaging } from '../lib/paging.ts';
 import { actorOf, writeAudit } from '../lib/audit.ts';
 import { HttpError, badRequest, conflict, created, notFound, type ApiRequest, type Handler } from '../lib/http.ts';
@@ -41,11 +41,16 @@ async function checkRules<K extends MasterKind>(kind: K, item: MasterTypes[K], s
     errors.name = 'This holiday is already listed for that date';
   }
   if (kind === 'sites') {
-    // on the Companies list; a switched-off company only where the site already had it
-    const c = await getCompany(String(r.company));
-    const had = selfId ? (await getMaster('sites', selfId))?.company : undefined;
-    if (!c) errors.company = `${String(r.company)} is not on the Companies list`;
-    else if (!c.active && c.code !== had) errors.company = `${c.code} is switched off – choose another company`;
+    // each on the Companies list; a switched-off company only where the site already had it
+    const field = Array.isArray(r.companies) && (r.companies as string[]).length > 1 ? 'companies' : 'company';
+    const had = selfId ? siteCompanies(await getMaster('sites', selfId)) : [];
+    const problems: string[] = [];
+    for (const code of siteCompanies(item as unknown as Site)) {
+      const c = await getCompany(code);
+      if (!c) problems.push(`${code} is not on the Companies list`);
+      else if (!c.active && !had.includes(c.code)) problems.push(`${c.code} is switched off – choose another company`);
+    }
+    if (problems.length) errors[field] = problems.join('; ');
   }
   if (kind === 'devices' || kind === 'holidays') {
     const sites = await activeSiteCodes();

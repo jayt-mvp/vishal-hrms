@@ -72,6 +72,7 @@ import {
   type Shift,
   type Site,
   type SiteDocument,
+  siteCompanies,
 } from '@hrms/shared';
 import { api, ApiError } from '../lib/api.ts';
 import { companyName, useCompanies } from '../lib/companies.ts';
@@ -135,7 +136,7 @@ export function SitePage() {
       <PageHeader
         title={site.name}
         crumb={site.code}
-        subtitle={[site.code, companyName(companies, site.company), SITE_TYPE_LABELS[site.type], [site.city, site.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+        subtitle={[site.code, siteCompanies(site).map((c) => companyName(companies, c)).join(', '), SITE_TYPE_LABELS[site.type], [site.city, site.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
         actions={!site.active ? <Badge color="gray" size="lg">Inactive site</Badge> : undefined}
       />
 
@@ -295,7 +296,15 @@ function OverviewTab({ data }: { data: Overview }) {
         <Table verticalSpacing={6} fz="sm">
           <Table.Tbody>
             <Row label="Code">{site.code}</Row>
-            <Row label="Company">{companyName(companies, site.company)} ({site.company})</Row>
+            <Row label={siteCompanies(site).length > 1 ? 'Companies' : 'Company'}>
+              <Stack gap={2}>
+                {siteCompanies(site).map((c, i) => (
+                  <Text key={c} size="sm">
+                    {companyName(companies, c)} ({c}){i === 0 && siteCompanies(site).length > 1 ? <Text span size="xs" c="dimmed"> · main</Text> : null}
+                  </Text>
+                ))}
+              </Stack>
+            </Row>
             <Row label="Type">{SITE_TYPE_LABELS[site.type]}</Row>
             <Row label="Location">{[site.city, site.state].filter(Boolean).join(', ') || '—'}</Row>
             <Row label="Address">{site.address || '—'}</Row>

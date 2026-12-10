@@ -1,5 +1,5 @@
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
-import { MASTER_ID_FIELD, type MasterKind, type MasterTypes } from '@hrms/shared';
+import { MASTER_ID_FIELD, siteCompanies, type MasterKind, type MasterTypes, type Site } from '@hrms/shared';
 import { ddb, T } from './db.ts';
 import { key } from './table.ts';
 
@@ -28,13 +28,23 @@ function store(kind: MasterKind): Store {
 // masters have their own 'type' field (site type, holiday type), so the shared table's keys are dropped by name
 const strip = <T>({ pk, sk, entity, ...rest }: Record<string, unknown>) => rest as T;
 
+/** Sites saved before 10 Dec 2026 have one `company`: read them with it as their only company. */
+function read<K extends MasterKind>(kind: K, item: Record<string, unknown>): MasterTypes[K] {
+  const row = strip<MasterTypes[K]>(item);
+  if (kind === 'sites') {
+    const s = row as unknown as Site;
+    if (!s.companies?.length) return { ...s, companies: siteCompanies(s) } as unknown as MasterTypes[K];
+  }
+  return row;
+}
+
 export async function listMaster<K extends MasterKind>(kind: K): Promise<MasterTypes[K][]> {
   const s = store(kind);
   const out: MasterTypes[K][] = [];
   let start: Record<string, unknown> | undefined;
   do {
     const r = await ddb.send(s.list(start));
-    out.push(...(r.Items ?? []).map((i) => strip<MasterTypes[K]>(i)));
+    out.push(...(r.Items ?? []).map((i) => read(kind, i)));
     start = r.LastEvaluatedKey;
   } while (start);
   return out;
@@ -44,7 +54,7 @@ export async function getMaster<K extends MasterKind>(kind: K, id: string): Prom
   if (!id || id.length > 64) return null;
   const s = store(kind);
   const r = await ddb.send(new GetCommand({ TableName: s.table, Key: s.key(id) }));
-  return r.Item ? strip<MasterTypes[K]>(r.Item) : null;
+  return r.Item ? read(kind, r.Item) : null;
 }
 
 export const masterId = <K extends MasterKind>(kind: K, item: MasterTypes[K]) => String((item as unknown as Record<string, unknown>)[MASTER_ID_FIELD[kind]]);

@@ -1,3 +1,4 @@
+import { removeExpiredDrafts } from '../lib/drafts.ts';
 import { applyDueExits } from '../lib/exits.ts';
 
 /**
@@ -7,6 +8,9 @@ import { applyDueExits } from '../lib/exits.ts';
  */
 export const handler = async (event: { source?: string; today?: string }) => {
   const run = await applyDueExits(event.today, event.source === 'aws.events' ? 'schedule' : 'manual');
+  // the same nightly run clears drafts (lib/drafts.ts, 10 Dec 2026): unfinished registrations and
+  // drafts not sent to HO within 48 hours of their last change
+  const drafts = await removeExpiredDrafts();
   // a Lambda error makes EventBridge retry; items that failed stay queued for tomorrow either way
-  return run;
+  return { ...run, drafts };
 };

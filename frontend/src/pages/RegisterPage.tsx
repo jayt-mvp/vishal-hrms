@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActionIcon,
   Alert,
@@ -63,6 +63,9 @@ import {
   MAX_AGE,
   requiredDocsFor,
   requiredFieldsFor,
+  draftMissing,
+  DRAFT_EXPIRY_HOURS,
+  siteCompanies,
   siteNeeds,
   type SiteNeeds,
   SKILL_LABELS,
@@ -90,6 +93,7 @@ import { ageFrom, fmtDate, fmtDateTime, todayIst, useEmployee, useInvalidateEmpl
 import { PiiValue } from '../employees/PiiReveal.tsx';
 import { RequestChanges } from '../employees/ChangeRequest.tsx';
 import { ExistingMatchAlert, existingOf, type ExistingMatch } from '../employees/ExistingMatch.tsx';
+import { discardOnClose, holdOpen, isOpen, primeHeaders } from '../employees/unfinished.ts';
 import { shiftLabel, useShifts } from '../shifts/data.ts';
 import { ScanDocuments, SOURCE_LABEL, type FillValues } from '../kyc/ScanDocuments.tsx';
 import type { ReadableDoc } from '../kyc/readDocument.ts';
@@ -104,7 +108,7 @@ const STEPS: { label: string; description: string; fields: EmployeeField[] }[] =
   { label: 'Docs & photo', description: 'Take the passport photograph and upload Aadhaar, PAN, passport, cheque / passbook, the certificates the site asks for and the nominee’s Aadhaar – check what was read, correct it and save', fields: [] },
   { label: 'Personal', description: 'Name, DOB, mobile', fields: ['name', 'fatherOrSpouseName', 'gender', 'dob', 'mobile'] },
   { label: 'KYC & bank', description: 'Aadhaar, PAN, account', fields: ['aadhaar', 'pan', 'passportNumber', 'bankAccount', 'ifsc', 'bankName', 'accountHolderName'] },
-  { label: 'Employment', description: 'Role, shift, wage', fields: ['designationId', 'category', 'skill', 'contractorId', 'shiftId', 'doj', 'dailyWage', 'uan', 'esicIp'] },
+  { label: 'Employment', description: 'Role, shift, wage', fields: ['designationId', 'category', 'skill', 'contractorId', 'shiftId', 'doj', 'dailyWage', 'pfNumber', 'uan', 'esicIp'] },
   {
     label: 'Compliance',
     description: 'Medical, police, contacts, nominee',
@@ -229,6 +233,51 @@ export function RegisterPage() {
   const [unsaved, setUnsaved] = useState<FillValues>({});
   const [filledFrom, setFilledFrom] = useState<Partial<Record<EmployeeField, ReadableDoc>>>({});
   const [loadedId, setLoadedId] = useState<string | undefined>(undefined);
+
+  /**
+   * Kept as a draft only with the basics (draftMissing, 10 Dec 2026). Until then going back, leaving
+   * the form or closing the tab deletes it at once – nothing is stored (employees/unfinished.ts).
+   */
+  const draftGaps = emp && !editMode && editable ? draftMissing(emp) : [];
+  /** what each record opened here still lacked when last seen – read when the form is left */
+  const gapsOf = useRef<Record<string, string[]>>({});
+  if (emp) gapsOf.current[emp.id] = draftGaps;
+  useEffect(() => {
+    const id = emp?.id;
+    if (!id) return;
+    const release = holdOpen(id);
+    const why = () => `left without the ${(gapsOf.current[id] ?? []).join(', ')}`;
+    const unfinished = () => (gapsOf.current[id] ?? []).length > 0;
+    void primeHeaders();
+    const fresh = setInterval(() => void primeHeaders(), 5 * 60_000); // sign-in tokens expire
+    const warn = (ev: BeforeUnloadEvent) => {
+      if (unfinished()) ev.preventDefault(); // the browser asks "Leave site?" first
+    };
+    const closing = () => {
+      if (unfinished()) discardOnClose(id, why());
+    };
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', closing);
+    return () => {
+      clearInterval(fresh);
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', closing);
+      release();
+      if (!unfinished()) return;
+      const reason = why();
+      // a form back in a moment (development double mount, hot reload) is not a leave
+      setTimeout(() => {
+        if (isOpen(id)) return;
+        api(`/employees/${id}`, { method: 'DELETE', body: { reason } })
+          .then(() => {
+            invalidate(id);
+            notifications.show({ color: 'orange', title: 'Registration not kept', message: `It did not have the ${reason.replace('left without the ', '')} yet, so nothing was saved.`, autoClose: 8000 });
+          })
+          .catch(() => undefined); // gone already, or the nightly clean-up removes it
+      }, 300);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emp?.id]);
 
   useEffect(() => {
     if (!emp) return;
@@ -572,7 +621,7 @@ export function RegisterPage() {
       if (!id) {
         const made = await api<Employee>('/employees', { method: 'POST', body });
         invalidate(made.id);
-        notifications.show({ color: 'green', message: 'Draft started – you can finish it later from Employees (status: Draft)' });
+        notifications.show({ color: 'blue', message: 'Registration started – it is saved as a draft once the name, date of birth, Aadhaar, photo and bank account are in' });
         navigate(`/employees/${made.id}/edit?step=1`, { replace: true });
         return;
       }
@@ -738,14 +787,19 @@ export function RegisterPage() {
           })}
           {(() => {
             // filled from the site, but can be changed – the employee may be on another company's rolls (08 Dec 2026)
-            const siteCompany = lookups.sites.data?.find((x) => x.code === form.siteCode)?.company;
-            const siteName = siteCompany ? companyName(companies, siteCompany) : undefined;
-            return select('company', companyOptions(companies, { keep: emp?.company, label: 'name' }), {
-              description: !siteCompany
+            // a site may have several companies (10 Dec 2026): theirs are listed first
+            const atSite = siteCompanies(lookups.sites.data?.find((x) => x.code === form.siteCode));
+            const opts = companyOptions(companies, { keep: emp?.company, label: 'name' });
+            const rank = (v: string) => (atSite.includes(v) ? atSite.indexOf(v) : atSite.length);
+            const siteNames = atSite.map((c) => companyName(companies, c)).join(', ');
+            return select('company', [...opts].sort((a, b) => rank(a.value) - rank(b.value)), {
+              description: !atSite.length
                 ? 'Filled from the site'
-                : form.company && form.company !== siteCompany
-                  ? `Changed – the site's company is ${siteName}`
-                  : "Filled from the site – change it if the employee is on another company's rolls",
+                : form.company && !atSite.includes(String(form.company))
+                  ? `Not one of the site's companies (${siteNames})`
+                  : atSite.length > 1
+                    ? `This site has ${atSite.length} companies – choose the one the employee is on the rolls of`
+                    : "Filled from the site – change it if the employee is on another company's rolls",
             });
           })()}
           {(correcting || requesting) && emp && form.siteCode !== emp.siteCode && select('shiftId', shiftOpts, { description: `Moving to ${form.siteCode}: choose the shift there` })}
@@ -819,8 +873,22 @@ export function RegisterPage() {
             description={minWage ? `Gujarat minimum for this skill: ₹${minWage}/day` : 'Everyone is paid a daily wage'}
             error={errors.dailyWage ?? (minWage && form.dailyWage && Number(form.dailyWage) < minWage ? `Below the minimum wage (₹${minWage})` : p('dailyWage').error)}
           />
-          {text('uan', { placeholder: '12 digits', description: 'PF Universal Account Number – needed before submit', clean: (v) => v.replace(/\D/g, '').slice(0, 12) })}
-          {text('esicIp', { placeholder: '10 digits', description: 'Only if already covered by ESIC', clean: (v) => v.replace(/\D/g, '').slice(0, 10) })}
+          {/* needed before submit only where the site asks (Sites → site → PF / ESIC / UAN needed, 10 Dec 2026) */}
+          {text('pfNumber', {
+            placeholder: 'GJAHD00123450000012345',
+            description: needs.pf ? 'PF member ID, 22 characters – this site needs it before submit' : 'PF member ID, 22 characters – optional at this site',
+            clean: (v) => v.toUpperCase().replace(/[^A-Z0-9/ -]/g, '').slice(0, 30),
+          })}
+          {text('uan', {
+            placeholder: '12 digits',
+            description: needs.uan ? 'PF Universal Account Number – this site needs it before submit' : 'PF Universal Account Number – optional at this site',
+            clean: (v) => v.replace(/\D/g, '').slice(0, 12),
+          })}
+          {text('esicIp', {
+            placeholder: '10 digits',
+            description: needs.esic ? 'ESIC IP number – this site needs it before submit' : 'Only if already covered by ESIC – optional at this site',
+            clean: (v) => v.replace(/\D/g, '').slice(0, 10),
+          })}
         </SimpleGrid>
       </Stack>
     ),
@@ -892,7 +960,11 @@ export function RegisterPage() {
           <MobileInput {...p('emergencyMobile')} value={form.emergencyMobile} onChange={(v) => set('emergencyMobile', v)} />
         </SimpleGrid>
         <Divider label="Nominee" labelPosition="left" />
-        <Text size="sm" c="dimmed">The person who receives the employee's dues (PF, wages) – usually a family member. Upload the nominee's Aadhaar card on the Documents & photo step to fill these (optional).</Text>
+        <Text size="sm" c="dimmed">The person who receives the employee's dues (PF, wages) – usually a family member.</Text>
+        {/* the nominee's card right here (10 Dec 2026 – was only on Documents & photo); the boxes below stay for typing */}
+        {emp && editable && !correcting && !requesting && (
+          <ScanDocuments employee={emp} form={form} onFill={fillFromDocument} needs={needsOf(emp.siteCode)} only={['NOMINEE_AADHAAR']} sources={filledFrom} inline />
+        )}
         <SimpleGrid cols={{ base: 1, sm: 2 }}>
           {text('nomineeName')}
           {select('nomineeRelation', NOMINEE_RELATIONS.map((r) => ({ value: r, label: NOMINEE_RELATION_LABELS[r] })))}
@@ -996,6 +1068,20 @@ export function RegisterPage() {
             {step !== REVIEW_STEP && <Button size="xs" variant="light" color="grape" onClick={() => goStep(REVIEW_STEP)}>Review & send</Button>}
           </Group>
         </Alert>
+      )}
+      {draftGaps.length > 0 ? (
+        <Alert color="yellow" icon={<IconAlertTriangle />} title="Not saved as a draft yet" mb="md">
+          <Text size="sm">
+            Still to add: <b>{draftGaps.join(', ')}</b>. Until these are in, nothing is kept – going back or leaving this
+            registration deletes it.
+          </Text>
+        </Alert>
+      ) : (
+        emp?.status === 'DRAFT' && !emp.rejoin && !editMode && (
+          <Alert color="gray" variant="light" mb="md">
+            <Text size="sm">Saved as a draft. Drafts not sent to HO within {DRAFT_EXPIRY_HOURS} hours of the last change are removed automatically at the end of that day.</Text>
+          </Alert>
+        )
       )}
       {emp?.status === 'REJECTED' && emp.rejection && (
         <Alert color="red" icon={<IconAlertTriangle />} title={`Rejected by ${emp.rejection.by} on ${fmtDateTime(emp.rejection.at)}`} mb="md">
@@ -1321,6 +1407,7 @@ function Review({
     ['Contractor', lookups.contractorName(emp.contractorId)],
     ['Shift', shiftText],
     ['Joining · daily wage', `${fmtDate(emp.doj)} · ${emp.dailyWage ? `₹${emp.dailyWage}` : '—'}`],
+    ['PF number · UAN · ESIC IP', [[emp.pfNumber, needs.pf], [emp.uan, needs.uan], [emp.esicIp, needs.esic]].map(([v, need]) => v || (need ? '—' : 'not needed')).join(' · ')],
     ['Medical', needs.medical || emp.medicalDate ? `${fmtDate(emp.medicalDate)} → ${fmtDate(emp.medicalExpiry)}` : 'Not needed at this site'],
     ['Police verification', needs.police || emp.policeDate ? `${fmtDate(emp.policeDate)} → ${fmtDate(emp.policeExpiry)}` : 'Not needed at this site'],
     ['Emergency contact', `${emp.emergencyName || '—'} · ${emp.emergencyMobile || '—'}`],

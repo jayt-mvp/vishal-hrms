@@ -8,11 +8,13 @@ import {
   Badge,
   Button,
   Card,
+  Divider,
   Group,
   Loader,
   Menu,
   Modal,
   MultiSelect,
+  Paper,
   Select,
   SimpleGrid,
   Stack,
@@ -50,6 +52,46 @@ export interface FieldDef {
   locked?: boolean;
   /** switch: shown on when the saved row has no value yet (older rows) */
   defaultOn?: boolean;
+  /** Which form section it sits in (see MasterCrud `sections`) */
+  section?: string;
+  /** Own input in place of the standard one */
+  render?: (p: { value: unknown; onChange: (v: unknown) => void; error?: string; disabled?: boolean }) => ReactNode;
+}
+
+/** A heading in the add / edit form; fields name it in `section`. */
+export interface SectionDef {
+  key: string;
+  title: string;
+  description?: string;
+  /** Switch tiles per row from tablet width up (default 2) */
+  tileCols?: number;
+}
+
+/** A switch as a tile you can click anywhere on; lit up when on. */
+function SwitchTile({ f, value, onChange, disabled }: { f: FieldDef; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+  const on = value === undefined ? Boolean(f.defaultOn) : Boolean(value);
+  return (
+    <Paper
+      component="label"
+      withBorder
+      radius="md"
+      p="sm"
+      style={{
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        borderColor: on ? 'var(--mantine-primary-color-filled)' : undefined,
+        background: on ? 'var(--mantine-primary-color-light)' : undefined,
+        transition: 'background 120ms, border-color 120ms',
+      }}
+    >
+      <Group justify="space-between" wrap="nowrap" align="flex-start" gap="sm">
+        <div>
+          <Text size="sm" fw={500}>{f.label}</Text>
+          {f.description && <Text size="xs" c="dimmed" mt={2}>{f.description}</Text>}
+        </div>
+        <Switch checked={on} onChange={(e) => onChange(e.currentTarget.checked)} disabled={disabled} aria-label={f.label} mt={2} />
+      </Group>
+    </Paper>
+  );
 }
 
 export interface ColumnDef<T> {
@@ -77,6 +119,7 @@ function useMasterPage<K extends MasterKind>(kind: K, filters: { q: string; inac
 }
 
 function FieldInput({ f, value, onChange, error, disabled }: { f: FieldDef; value: unknown; onChange: (v: unknown) => void; error?: string; disabled?: boolean }) {
+  if (f.render) return <>{f.render({ value, onChange, error, disabled })}</>;
   const common = { label: f.label, description: f.description, placeholder: f.placeholder, error, disabled, withAsterisk: f.required };
   switch (f.kind) {
     case 'mobile':
@@ -123,6 +166,7 @@ export function MasterCrud<K extends MasterKind>({
   filter,
   toolbar,
   onChanged,
+  sections,
 }: {
   kind: K;
   title: string;
@@ -138,6 +182,8 @@ export function MasterCrud<K extends MasterKind>({
   filter?: Record<string, string>;
   /** Extra controls (filters) shown before the search box */
   toolbar?: ReactNode;
+  /** Group the add / edit form under headings; switches in a section show as tiles */
+  sections?: SectionDef[];
   /** After any add / edit / switch on-off / delete */
   onChanged?: () => void;
 }) {
@@ -207,6 +253,18 @@ export function MasterCrud<K extends MasterKind>({
     if (Object.keys(errs).length) return;
     save.mutate(editing?.row ? body : form);
   }
+
+  const input = (f: FieldDef) => (
+    <div key={f.name} style={f.wide ? { gridColumn: '1 / -1' } : undefined}>
+      <FieldInput
+        f={f}
+        value={form[f.name]}
+        onChange={(v) => setForm((cur) => ({ ...cur, [f.name]: v }))}
+        error={errors[f.name]}
+        disabled={Boolean(f.locked || (editing?.row && f.isId))}
+      />
+    </div>
+  );
 
   const rows = q.data?.items ?? [];
   const offCount = q.data?.inactiveCount ?? 0;
@@ -288,19 +346,32 @@ export function MasterCrud<K extends MasterKind>({
         <form onSubmit={submit}>
           <Stack>
             {serverError && <Alert color="red">{serverError}</Alert>}
-            <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              {fields.map((f) => (
-                <div key={f.name} style={f.wide ? { gridColumn: '1 / -1' } : undefined}>
-                  <FieldInput
-                    f={f}
-                    value={form[f.name]}
-                    onChange={(v) => setForm((cur) => ({ ...cur, [f.name]: v }))}
-                    error={errors[f.name]}
-                    disabled={Boolean(f.locked || (editing?.row && f.isId))}
-                  />
-                </div>
-              ))}
-            </SimpleGrid>
+            {sections?.length ? (
+              sections.map((sec, i) => {
+                const mine = fields.filter((f) => f.section === sec.key);
+                const inputs = mine.filter((f) => f.kind !== 'switch');
+                const switches = mine.filter((f) => f.kind === 'switch');
+                return (
+                  <Stack key={sec.key} gap="sm">
+                    {i > 0 && <Divider />}
+                    <div>
+                      <Text fw={600} size="sm">{sec.title}</Text>
+                      {sec.description && <Text size="xs" c="dimmed">{sec.description}</Text>}
+                    </div>
+                    {inputs.length > 0 && <SimpleGrid cols={{ base: 1, sm: 2 }}>{inputs.map(input)}</SimpleGrid>}
+                    {switches.length > 0 && (
+                      <SimpleGrid cols={{ base: 1, sm: sec.tileCols ?? 2 }} spacing="sm">
+                        {switches.map((f) => (
+                          <SwitchTile key={f.name} f={f} value={form[f.name]} onChange={(v) => setForm((cur) => ({ ...cur, [f.name]: v }))} disabled={Boolean(f.locked)} />
+                        ))}
+                      </SimpleGrid>
+                    )}
+                  </Stack>
+                );
+              })
+            ) : (
+              <SimpleGrid cols={{ base: 1, sm: 2 }}>{fields.map(input)}</SimpleGrid>
+            )}
             <Group justify="flex-end" mt="xs">
               <Button variant="default" onClick={() => setEditing(null)}>Cancel</Button>
               <Button type="submit" loading={save.isPending}>{editing?.row ? 'Save changes' : `Add ${label.toLowerCase()}`}</Button>

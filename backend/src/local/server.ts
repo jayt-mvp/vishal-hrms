@@ -183,7 +183,10 @@ server.listen(config.apiPort, () => {
   // scheduled exits: once at start (catches up days the server was off), then every 24 hours
   const sweep = () =>
     exitSweep({ source: 'local' })
-      .then((r) => r.exited.length && console.log(`[api] scheduled exits: ${r.exited.map((x) => x.name).join(', ')} marked exited`))
+      .then((r) => {
+        if (r.exited.length) console.log(`[api] scheduled exits: ${r.exited.map((x) => x.name).join(', ')} marked exited`);
+        if (r.drafts.removed.length) console.log(`[api] drafts removed: ${r.drafts.removed.length}`);
+      })
       .catch((e) => console.error('[api] scheduled exits failed', e));
   void sweep();
   setInterval(() => void sweep(), 24 * 60 * 60 * 1000).unref();

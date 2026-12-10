@@ -1,0 +1,13 @@
+{
+  "VeHrms-dev": {
+    "ApiEndpoint4F160690": "https://0kq7wxldsh.execute-api.ap-south-1.amazonaws.com/prod/",
+    "UserPoolClientId": "1427aoiee7eamjd9nh2t0bfv0g",
+    "PiiKeyArn": "arn:aws:kms:ap-south-1:511037202902:key/c339a711-76a2-4c97-86fc-185d1fc5be01",
+    "ApiUrl": "https://0kq7wxldsh.execute-api.ap-south-1.amazonaws.com/prod/",
+    "UserPoolId": "ap-south-1_PPeTpphxD",
+    "IdentityPoolId": "ap-south-1:e83fe438-98a8-4b8f-a8d4-879f04d9d794",
+    "HmacKeyArn": "arn:aws:kms:ap-south-1:511037202902:key/85c821fa-f9e6-49c4-aad9-1c42fea9117a",
+    "TablePrefix": "ve-hrms-dev",
+    "DocsBucketName": "vehrms-dev-docsbucketecea003f-umjcqelleblc"
+  }
+}

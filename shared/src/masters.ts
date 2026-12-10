@@ -36,7 +36,13 @@ export interface Site extends Audited {
   /** Primary key, e.g. SITE-A, HO, WORKSHOP. Used on users (custom:sites) and employees. */
   code: string;
   name: string;
+  /** The site's main company: the first of `companies`, given to new employees at the site. */
   company: CompanyCode;
+  /**
+   * Every company working at the site, main one first (10 Dec 2026 – was one per site). Missing on
+   * sites saved before = just `company`; read it through siteCompanies().
+   */
+  companies?: CompanyCode[];
   type: SiteType;
   state: string;
   city: string;
@@ -52,11 +58,35 @@ export interface Site extends Audited {
    */
   needsMedical?: boolean;
   needsPolice?: boolean;
+  /**
+   * Statutory numbers this site's registrations need before submit (10 Dec 2026): PF number
+   * (member ID), ESIC IP number, UAN. Missing = not needed.
+   */
+  needsPf?: boolean;
+  needsEsic?: boolean;
+  needsUan?: boolean;
 }
 
-/** Medical / police needs of a site; unknown site or older record = both needed. */
-export function siteNeeds(site: Pick<Site, 'needsMedical' | 'needsPolice'> | null | undefined): { medical: boolean; police: boolean } {
-  return { medical: site?.needsMedical !== false, police: site?.needsPolice !== false };
+/** The companies at a site, main one first; older sites have only `company`. */
+export function siteCompanies(site: Pick<Site, 'company' | 'companies'> | null | undefined): CompanyCode[] {
+  if (!site) return [];
+  return site.companies?.length ? site.companies : site.company ? [site.company] : [];
+}
+
+/**
+ * What a site's registrations need. Medical / police: unknown site or older record = needed.
+ * PF number / ESIC IP / UAN: only when switched on.
+ */
+export function siteNeeds(
+  site: Pick<Site, 'needsMedical' | 'needsPolice' | 'needsPf' | 'needsEsic' | 'needsUan'> | null | undefined,
+): { medical: boolean; police: boolean; pf: boolean; esic: boolean; uan: boolean } {
+  return {
+    medical: site?.needsMedical !== false,
+    police: site?.needsPolice !== false,
+    pf: site?.needsPf === true,
+    esic: site?.needsEsic === true,
+    uan: site?.needsUan === true,
+  };
 }
 
 export interface Contractor extends Audited {
@@ -111,7 +141,7 @@ export const MASTER_ID_FIELD = { sites: 'code', contractors: 'id', designations:
 
 /** Text the list search looks in, per master (server and screens use the same). */
 export const MASTER_SEARCH_TEXT: { [K in MasterKind]: (row: MasterTypes[K]) => string } = {
-  sites: (s) => `${s.code} ${s.name} ${s.city} ${s.state} ${s.company}`,
+  sites: (s) => `${s.code} ${s.name} ${s.city} ${s.state} ${siteCompanies(s).join(' ')}`,
   contractors: (c) => `${c.name} ${c.contactPerson} ${c.mobile} ${c.pan} ${c.gstin}`,
   designations: (d) => `${d.name} ${d.category} ${d.skill} ${d.group ?? ''}`,
   holidays: (h) => `${h.name} ${h.date} ${h.sites.join(' ')}`,
@@ -174,14 +204,30 @@ export function validateSite(raw: Raw, partial = false): Result<Site> {
   const f = make<Site>(raw, partial);
   if (!partial) f.text('code', 'Site code', { upper: true, re: SITE_CODE_RE, reMsg: 'Site code: 2–20 capital letters, digits or dashes, e.g. SITE-A' });
   f.text('name', 'Site name', { min: 2, max: 80 });
-  // that it is a company on the Companies list (and switched on) is checked by the API
-  f.text('company', 'Company', { upper: true, re: COMPANY_CODE_RE, reMsg: 'Choose a company' });
+  // one or more companies, main one first (`company` alone still works: imports, older screens);
+  // that each is on the Companies list (and switched on) is checked by the API
+  if (raw.companies !== undefined || raw.company !== undefined || !partial) {
+    const many = Array.isArray(raw.companies);
+    const list = many ? (raw.companies as unknown[]) : raw.company !== undefined && raw.company !== '' ? [raw.company] : [];
+    const codes = [...new Set(list.map((c) => String(c ?? '').trim().toUpperCase()).filter(Boolean))];
+    const bad = codes.filter((c) => !COMPANY_CODE_RE.test(c));
+    const field = many ? 'companies' : 'company'; // the error goes on the field that was sent
+    if (!codes.length) f.errors[field] = many ? 'Choose at least one company' : 'Choose a company';
+    else if (bad.length) f.errors[field] = `Not a company code: ${bad.join(', ')}`;
+    else {
+      f.value.companies = codes;
+      f.value.company = codes[0];
+    }
+  }
   f.oneOf('type', 'Site type', SITE_TYPES);
   f.text('state', 'State', { min: 2, max: 40 });
   f.text('city', 'City', { optional: true, max: 60 });
   f.text('address', 'Address', { optional: true, max: 300 });
   f.bool('needsMedical', true);
   f.bool('needsPolice', true);
+  f.bool('needsPf', false);
+  f.bool('needsEsic', false);
+  f.bool('needsUan', false);
   f.bool('active', true);
   return f.done();
 }

@@ -219,6 +219,7 @@ export class HrmsStack extends Stack {
       fn.addToRolePolicy(new iam.PolicyStatement({ actions: ['kms:GenerateMac'], resources: [hmacKey.keyArn] }));
     }
     docsBucket.grantReadWrite(apiFn);
+    docsBucket.grantDelete(exitSweepFn); // the nightly run also removes old drafts and their files
     punchSyncFn.grantInvoke(apiFn);
     apiFn.addToRolePolicy(
       new iam.PolicyStatement({
@@ -249,9 +250,10 @@ export class HrmsStack extends Stack {
       targets: [new targets.LambdaFunction(punchSyncFn, { retryAttempts: 2 })],
     });
 
-    // Every 24 hours at 00:05 IST (18:35 UTC): employees whose date of exit is today → Exited
+    // Every 24 hours at 00:05 IST (18:35 UTC): employees whose date of exit is today → Exited,
+    // and drafts unfinished or not sent to HO within 48 hours are removed
     new events.Rule(this, 'ExitSweepSchedule', {
-      description: 'Mark employees Exited on their scheduled date of exit (daily, 00:05 IST)',
+      description: 'Mark employees Exited on their date of exit; remove old drafts (daily, 00:05 IST)',
       schedule: events.Schedule.cron({ minute: '35', hour: '18' }),
       targets: [new targets.LambdaFunction(exitSweepFn, { retryAttempts: 2 })],
     });

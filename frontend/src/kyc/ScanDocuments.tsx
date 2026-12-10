@@ -162,7 +162,7 @@ const TILE: Record<ReadableDoc, { icon: typeof IconId; hint: string; optional?: 
   BANK: { icon: IconBuildingBank, hint: 'Cancelled cheque or the first page of the passbook. Gives IFSC, bank, account holder and account number.' },
   MEDICAL: { icon: IconStethoscope, hint: 'Medical fitness certificate. Gives the issue (examination) date; the expiry is the printed one, else one year from the issue date.' },
   POLICE: { icon: IconShieldCheck, hint: 'Police verification / clearance certificate. Gives the issue (verification) date; the expiry is the printed one, else one year from the issue date.' },
-  NOMINEE_AADHAAR: { icon: IconUsers, hint: 'Optional – the nominee’s Aadhaar card. Gives the nominee’s name and Aadhaar number (the mobile number is typed).', optional: true },
+  NOMINEE_AADHAAR: { icon: IconUsers, hint: 'Upload it to fill the nominee’s name and Aadhaar number. If it cannot be read, type them in the boxes.', optional: true },
 };
 
 /**
@@ -179,6 +179,7 @@ export function ScanDocuments({
   needs,
   only,
   sources = {},
+  inline = false,
 }: {
   employee: Employee;
   form: Record<EmployeeField, string>;
@@ -190,6 +191,8 @@ export function ScanDocuments({
   only?: readonly ReadableDoc[];
   /** which document each form value was read from (this visit) – named in the "In the form" choice */
   sources?: Partial<Record<EmployeeField, ReadableDoc>>;
+  /** just the tiles, one per row, no intro or photo – placed next to the fields they fill (nominee, 10 Dec 2026) */
+  inline?: boolean;
 }) {
   const docs = READABLE_DOCS.filter((d) => (d !== 'MEDICAL' || needs.medical) && (d !== 'POLICE' || needs.police) && (!only || only.includes(d)));
   const invalidate = useInvalidateEmployee();
@@ -396,12 +399,12 @@ export function ScanDocuments({
   const badChanges = changes.filter((k) => editErrors[k]);
   return (
     <Stack>
-      <Text size="sm" c="dimmed">
+      {!inline && <Text size="sm" c="dimmed">
         All of the employee’s documents go here. Take or upload the passport photograph, then upload each card or certificate – a clear photo or a PDF. Each is saved as the employee’s document and read on this computer, and everything read is shown in boxes you can correct before saving. You can also skip the cards and type everything – anything still missing is listed on the Checklist step.
-      </Text>
+      </Text>}
       {/* the photo is not read, only stored – not part of a rejoin (only the new certificates) */}
-      {!only && <PhotoCard employee={employee} disabled={Boolean(busy)} />}
-      <SimpleGrid cols={{ base: 1, md: 3 }}>
+      {!only && !inline && <PhotoCard employee={employee} disabled={Boolean(busy)} />}
+      <SimpleGrid cols={{ base: 1, md: inline ? 1 : 3 }}>
         {docs.map((doc) => {
           const stored = employee.docs[doc as DocType];
           const label = DOC_TYPES.find((d) => d.code === doc)?.label;

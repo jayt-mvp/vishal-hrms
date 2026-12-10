@@ -79,6 +79,7 @@ export function Details({ e }: { e: Employee }) {
           ['Bank account', <PiiValue employeeId={e.id} field="bankAccount" masked={e.bankAccountMasked} />],
           ['IFSC · bank', `${e.ifsc} · ${e.bankName}`],
           ['Account holder', e.accountHolderName],
+          ['PF number', e.pfNumber || '—'],
           ['UAN · ESIC IP', `${e.uan || '—'} · ${e.esicIp || '—'}`],
         ]}
       />

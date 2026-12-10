@@ -98,6 +98,8 @@ export interface EmployeeInput {
   skill: SkillLevel | '';
   doj: string;
   dailyWage: number | null;
+  /** EPFO member ID, 22 characters, e.g. GJAHD00123450000012345 (10 Dec 2026) */
+  pfNumber: string;
   uan: string;
   esicIp: string;
   // compliance
@@ -143,6 +145,7 @@ export const FIELD_LABELS: Record<EmployeeField, string> = {
   skill: 'Skill level',
   doj: 'Date of joining',
   dailyWage: 'Daily wage (₹)',
+  pfNumber: 'PF number (member ID)',
   uan: 'UAN (PF)',
   esicIp: 'ESIC IP number',
   medicalDate: 'Medical certificate date',
@@ -179,7 +182,8 @@ export const REQUIRED_FIELDS: readonly EmployeeField[] = [
   'skill',
   'doj',
   'dailyWage',
-  'uan', // PF UAN – required before submit (03 Dec 2026)
+  // PF number, UAN and ESIC IP: only where the site asks for them (requiredFieldsFor, 10 Dec 2026 –
+  // UAN was required everywhere from 03 Dec 2026)
   'medicalDate',
   'medicalExpiry',
   'policeDate',
@@ -349,6 +353,34 @@ export function requestedFieldNames(cr: Pick<ChangeRequest, 'fields'>): Employee
   return (Object.keys(FIELD_LABELS) as EmployeeField[]).filter((k) => keys.includes(k));
 }
 
+/**
+ * What a registration needs before it is kept as a draft (10 Dec 2026): name, date of birth, the
+ * Aadhaar number and card, the passport photograph and the bank account (number + IFSC). Until then
+ * it is not listed or counted anywhere, and going back or leaving deletes it at once – nothing is
+ * stored. The nightly job (00:05 IST, lib/drafts.ts) removes any that slipped through (untouched for
+ * INCOMPLETE_DRAFT_HOURS), and drafts not sent to HO within DRAFT_EXPIRY_HOURS of their last change.
+ * A rejoin is a returning employee's record and is never removed this way (Cancel rejoin instead).
+ */
+export const INCOMPLETE_DRAFT_HOURS = 2;
+export const DRAFT_EXPIRY_HOURS = 48;
+type DraftSubject = Pick<Employee, 'status' | 'name' | 'dob' | 'aadhaarMasked' | 'bankAccountMasked' | 'ifsc' | 'docs'> & { rejoin?: unknown };
+
+/** What is still missing before the registration is kept as a draft; empty = kept. */
+export function draftMissing(e: DraftSubject): string[] {
+  if (e.status !== 'DRAFT' || e.rejoin) return [];
+  const missing: string[] = [];
+  if (!e.name?.trim()) missing.push('name');
+  if (!e.dob) missing.push('date of birth');
+  if (!e.aadhaarMasked) missing.push('Aadhaar number');
+  if (!e.docs?.AADHAAR) missing.push('Aadhaar card');
+  if (!e.docs?.PHOTO) missing.push('passport photograph');
+  if (!e.bankAccountMasked || !e.ifsc) missing.push('bank account number and IFSC');
+  return missing;
+}
+
+/** A draft without the basics (draftMissing) – not listed, discarded when left. */
+export const isIncompleteDraft = (e: DraftSubject) => draftMissing(e).length > 0;
+
 /** List row (no PII beyond masked numbers). */
 export type EmployeeSummary = Pick<
   Employee,
@@ -396,6 +428,7 @@ export const EMPTY_EMPLOYEE: EmployeeInput = {
   skill: '',
   doj: '',
   dailyWage: null,
+  pfNumber: '',
   uan: '',
   esicIp: '',
   medicalDate: '',
@@ -420,6 +453,10 @@ export type EmployeeErrors = Partial<Record<EmployeeField | 'form', string>>;
 export interface SiteNeeds {
   medical: boolean;
   police: boolean;
+  /** PF number (member ID), ESIC IP number and UAN: required before submit only when on (10 Dec 2026) */
+  pf: boolean;
+  esic: boolean;
+  uan: boolean;
 }
 /** Medical and police verification certificates are normally valid for one year from their issue date (plan.md 2.1b). */
 export const CERTIFICATE_VALIDITY_MONTHS = 12;
@@ -442,11 +479,25 @@ export function certificateExpiry(issue: string, months = CERTIFICATE_VALIDITY_M
 const MEDICAL_FIELDS: readonly EmployeeField[] = ['medicalDate', 'medicalExpiry'];
 const POLICE_FIELDS: readonly EmployeeField[] = ['policeDate', 'policeExpiry'];
 
-/** Required fields at this site: medical / police dates only where the site needs them (04 Dec 2026). */
-export function requiredFieldsFor(needs?: SiteNeeds): readonly EmployeeField[] {
+/**
+ * Required fields at this site: medical / police dates only where the site needs them (04 Dec 2026),
+ * PF number / ESIC IP / UAN only where it asks for them (10 Dec 2026). No `needs` = medical and police
+ * needed, the statutory numbers not.
+ */
+export function requiredFieldsFor(needs?: Partial<SiteNeeds>): readonly EmployeeField[] {
   if (!needs) return REQUIRED_FIELDS;
-  return REQUIRED_FIELDS.filter((k) => (needs.medical || !MEDICAL_FIELDS.includes(k)) && (needs.police || !POLICE_FIELDS.includes(k)));
+  const base = REQUIRED_FIELDS.filter((k) => (needs.medical !== false || !MEDICAL_FIELDS.includes(k)) && (needs.police !== false || !POLICE_FIELDS.includes(k)));
+  const extra: EmployeeField[] = [];
+  if (needs.pf) extra.push('pfNumber');
+  if (needs.uan) extra.push('uan');
+  if (needs.esic) extra.push('esicIp');
+  return extra.length ? [...base, ...extra] : base;
 }
+
+/** PF member ID: region (2 letters), office (3), establishment (7 digits), extension (3), member (7 digits). */
+export const PF_NUMBER_RE = /^[A-Z]{5}\d{7}[A-Z0-9]{3}\d{7}$/;
+/** As typed ("GJ/AHD/0012345/000/0012345", lower case, spaces) → GJAHD00123450000012345. */
+export const normalizePfNumber = (s: string) => s.toUpperCase().replace(/[\s/-]/g, '');
 
 /**
  * mode 'draft': only fields sent are checked, blanks allowed.
@@ -457,7 +508,7 @@ export function validateEmployee(
   raw: Partial<Record<EmployeeField, unknown>>,
   mode: 'draft' | 'submit',
   today: string,
-  needs?: SiteNeeds,
+  needs?: Partial<SiteNeeds>,
   /** certificateLimit: latest allowed medical / police issue date – today, or a rejoin's new joining date (rejoinCertificateLimit) */
   o: { certificateLimit?: string } = {},
 ): { value: Partial<EmployeeInput>; errors: EmployeeErrors } {
@@ -525,6 +576,7 @@ export function validateEmployee(
     },
     (s) => Math.round(Number(s) * 100) / 100,
   );
+  field('pfNumber', (s) => (PF_NUMBER_RE.test(normalizePfNumber(s)) ? null : 'PF number is 22 characters, e.g. GJAHD00123450000012345'), normalizePfNumber);
   text('uan', 12, /^\d{12}$/, 'UAN is 12 digits');
   text('esicIp', 10, /^\d{10}$/, 'ESIC IP number is 10 digits'); // 10 digits (04 Dec 2026; was 10–17)
 
