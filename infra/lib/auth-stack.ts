@@ -30,7 +30,7 @@ export class AuthStack extends Stack {
     super(scope, id, props);
     const isProd = props.stage === 'prod';
     // Where the app runs. Cognito only redirects back to these after sign-in / sign-out.
-    // Add the CloudFront URL (or custom domain) in cdk.json "webUrls" after the first full deploy.
+    // Add the Cloudflare URL (or custom domain) in cdk.json "webUrls" after the first full deploy.
     const webUrls = String(this.node.tryGetContext('webUrls') ?? 'http://localhost:5173')
       .split(',')
       .map((u) => u.trim().replace(/\/+$/, ''))

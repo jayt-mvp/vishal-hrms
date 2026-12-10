@@ -10,7 +10,8 @@ Onboarding, KYC approval, biometric attendance and payroll for **Vishal Enterpri
 | `shared/` | Roles & permission matrix, REST route list, validators (Aadhaar Verhoeff, PAN, IFSC, mobile, age 18–58), IST dates, GP number format | TypeScript |
 | `backend/` | One API Lambda (router for every REST route), punch-sync Lambda, DynamoDB / S3 / KMS access, audit trail, local dev server | Node 22, AWS SDK v3 |
 | `frontend/` | Admin panel | React 19, Vite, Mantine, TanStack Query, React Router, Amplify Auth |
-| `infra/` | Cognito, DynamoDB, S3, KMS, Lambda, API Gateway REST, CloudFront, EventBridge (hourly sync) | AWS CDK v2 |
+| `infra/` | Cognito, DynamoDB, S3, KMS, Lambda, API Gateway REST, EventBridge (hourly sync); the web app is hosted on Cloudflare | AWS CDK v2 |
+| `cloudflare/` | Hosts the built web app on Cloudflare (static files) and a small Worker that forwards `/api/*` to API Gateway | Wrangler |
 | `legacy/` | Earlier DigiLocker self-onboarding prototype (not used by the new app) | Express |
 
 ## Run locally
@@ -144,7 +145,7 @@ VITE_COGNITO_DOMAIN=vehrms-dev-<account>.auth.ap-south-1.amazoncognito.com
 ```
 
 Cognito only sends people back to addresses listed in `infra/cdk.json` → `webUrls`
-(`http://localhost:5173` and `:5183` by default). After the first full deploy, add the CloudFront
+(`http://localhost:5173` and `:5183` by default). After the first full deploy, add the Cloudflare
 URL there and run `npm run deploy:auth` again.
 
 The local API then checks the Cognito ID token itself (as API Gateway does in AWS) and manages
@@ -156,8 +157,25 @@ users in the real pool, so your AWS credentials need Cognito admin rights.
 npm run deploy
 ```
 
-Builds the web app and deploys both stacks. Outputs include the web URL. The web app reads the
-Cognito ids from `/config.json`, which the deploy writes.
+Deploys both AWS stacks (Cognito, API, data). The web app is no longer deployed from here: it is
+hosted on Cloudflare and reads the Cognito ids from a `/config.json` served with the site (values are
+in the stack outputs). For prod, pass the site's origin: `-c webOrigins=https://hrms.example.com`.
+
+### 3. Web app on Cloudflare
+
+After the AWS stacks are deployed (so `infra/cdk-outputs.json` exists):
+
+```bash
+npx wrangler login        # once
+npm run deploy:web        # dev  → Worker "vehrms-dev"
+npm run deploy:web:prod   # prod → Worker "vehrms-prod" (needs infra/cdk-outputs-prod.json)
+npm run dev:web           # try the build locally on :8787 (also forwards /api to the stage's API)
+```
+
+This builds the SPA, writes `frontend/dist/config.json` from the stack outputs, and deploys. Then add
+the resulting URL (`https://vehrms-dev.<account>.workers.dev` or your custom domain) to `webUrls` in
+`infra/cdk.json` and run `npm run deploy:auth`, and re-deploy the main stack with
+`-c webOrigins=<that URL>` so the documents bucket accepts uploads from it.
 
 Cognito's built-in email sender allows about 50 emails a day. Before go-live, verify a sender
 domain in SES and switch the pool to it (see the comment in `infra/lib/auth-stack.ts`).

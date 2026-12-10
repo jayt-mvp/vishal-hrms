@@ -6,7 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // Locally the SPA proxies /api and signed document URLs to the local Lambda server.
-// In AWS, CloudFront routes /api/* to API Gateway on the same domain.
+// Deployed, the Cloudflare Worker routes /api/* to API Gateway on the same domain.
 // Ports can be moved (e.g. a second checkout running): WEB_PORT=5183 API_PORT=4100 npm run dev
 const api = `http://localhost:${process.env.API_PORT || 4000}`;
 

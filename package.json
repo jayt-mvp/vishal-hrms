@@ -8,7 +8,8 @@
     "shared",
     "backend",
     "frontend",
-    "infra"
+    "infra",
+    "cloudflare"
   ],
   "engines": {
     "node": ">=22"
@@ -20,8 +21,11 @@
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build -w frontend",
     "synth": "npm run synth -w infra",
-    "deploy": "npm run build && npm run deploy -w infra",
-    "deploy:prod": "npm run build && npm run deploy:prod -w infra",
+    "deploy": "npm run deploy -w infra",
+    "deploy:web": "npm run build && npm run deploy -w cloudflare",
+    "deploy:web:prod": "npm run build && npm run deploy:prod -w cloudflare",
+    "dev:web": "npm run build && npm run dev -w cloudflare",
+    "deploy:prod": "npm run deploy:prod -w infra",
     "deploy:auth": "npm run deploy:auth -w infra",
     "auth:create-user": "npm run auth:create-user -w backend --",
     "masters:seed-designations": "npm run masters:seed-designations -w backend --",

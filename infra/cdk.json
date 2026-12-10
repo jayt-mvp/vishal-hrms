@@ -4,6 +4,7 @@
     "stage": "dev",
     "region": "ap-south-1",
     "@aws-cdk/core:defaultCrossStackReferences": "strong",
-    "webUrls": "http://localhost:5173,http://localhost:5183"
+    "webUrls": "http://localhost:5173,http://localhost:5183,https://vehrms-dev.mvp-itgroup.workers.dev",
+    "webOrigins": "https://vehrms-dev.mvp-itgroup.workers.dev"
   }
 }

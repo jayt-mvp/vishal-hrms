@@ -1,11 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import type { Construct } from 'constructs';
 import * as apigw from 'aws-cdk-lib/aws-apigateway';
-import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
-import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -16,7 +13,6 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as nodejs from 'aws-cdk-lib/aws-lambda-nodejs';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
-import * as s3deploy from 'aws-cdk-lib/aws-s3-deployment';
 import { API_ROUTES } from '@hrms/shared';
 import { MODULE_TABLES, MODULES, tableName, type ModuleTable, type TableDef } from '../../backend/src/lib/table.ts';
 
@@ -31,12 +27,15 @@ export interface HrmsStackProps extends StackProps {
   loginDomain: string;
 }
 
-/** Everything from plan.md section 3 except Cognito (AuthStack): DynamoDB, S3, KMS, Lambda, API Gateway REST, CloudFront, EventBridge. */
+/** Everything from plan.md section 3 except Cognito (AuthStack): DynamoDB, S3, KMS, Lambda, API Gateway REST, EventBridge. The web app is hosted outside AWS (Cloudflare). */
 export class HrmsStack extends Stack {
   constructor(scope: Construct, id: string, props: HrmsStackProps) {
     super(scope, id, props);
     const isProd = props.stage === 'prod';
     const keep = RemovalPolicy.RETAIN; // HR data is never auto-deleted
+    // Origins of the web app (hosted on Cloudflare) allowed to talk to the documents bucket from the browser
+    const webOrigins = String(this.node.tryGetContext('webOrigins') ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+    if (isProd && webOrigins.length === 0) throw new Error('Prod needs the site origin: deploy with -c webOrigins=https://hrms.example.com');
 
     // ---------- Keys ----------
     const piiKey = new kms.Key(this, 'PiiKey', {
@@ -91,16 +90,15 @@ export class HrmsStack extends Stack {
       removalPolicy: keep,
       lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(365) }],
       // Browser uploads/downloads documents straight to S3 with presigned URLs (the signature is
-      // the access control; CORS only lets the page read the response). The exact CloudFront
-      // domain can't be referenced here without a dependency cycle, so use the custom domain
-      // from context (-c webOrigins=https://hrms.example.com) or the CloudFront wildcard.
+      // the access control; CORS only lets the page read the response). Set the site's origin from
+      // context (-c webOrigins=https://hrms.example.com, comma-separated); it is required in prod.
       // Outside prod the local dev server (STORAGE_MODE=s3) uses this bucket too, from localhost.
       // Headers: '*' because the Super Admin's Storage page signs its own requests (identity pool below).
       cors: [
         {
           allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET, s3.HttpMethods.HEAD],
           allowedOrigins: [
-            ...String(this.node.tryGetContext('webOrigins') ?? 'https://*.cloudfront.net').split(','),
+            ...webOrigins,
             ...(isProd ? [] : ['http://localhost:5173', 'http://localhost:5183']),
           ],
           allowedHeaders: ['*'],
@@ -289,81 +287,7 @@ export class HrmsStack extends Stack {
       );
     }
 
-    // ---------- Web hosting: S3 + CloudFront, /api/* → API Gateway ----------
-    const webBucket = new s3.Bucket(this, 'WebBucket', {
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      enforceSSL: true,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      removalPolicy: RemovalPolicy.DESTROY,
-      autoDeleteObjects: true,
-    });
-
-    // SPA routing without hijacking API errors: rewrite extension-less paths to /index.html
-    const spaRewrite = new cloudfront.Function(this, 'SpaRewrite', {
-      runtime: cloudfront.FunctionRuntime.JS_2_0,
-      code: cloudfront.FunctionCode.fromInline(
-        "function handler(event){var r=event.request;if(!r.uri.includes('.')){r.uri='/index.html';}return r;}",
-      ),
-    });
-
-    const securityHeaders = new cloudfront.ResponseHeadersPolicy(this, 'SecurityHeaders', {
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
-        referrerPolicy: { referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN, override: true },
-        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), includeSubdomains: true, override: true },
-      },
-    });
-
-    const distribution = new cloudfront.Distribution(this, 'Web', {
-      comment: `VE HRMS ${props.stage}`,
-      defaultRootObject: 'index.html',
-      priceClass: cloudfront.PriceClass.PRICE_CLASS_200, // includes India edge locations
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(webBucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: securityHeaders,
-        functionAssociations: [{ function: spaRewrite, eventType: cloudfront.FunctionEventType.VIEWER_REQUEST }],
-      },
-      additionalBehaviors: {
-        '/api/*': {
-          origin: new origins.RestApiOrigin(api),
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
-          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
-          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
-          responseHeadersPolicy: securityHeaders,
-        },
-      },
-    });
-
-    // Upload the built SPA + runtime config (Cognito ids are only known after deploy)
-    const dist = path.join(ROOT, 'frontend/dist');
-    if (fs.existsSync(path.join(dist, 'index.html'))) {
-      new s3deploy.BucketDeployment(this, 'DeployWeb', {
-        destinationBucket: webBucket,
-        sources: [
-          s3deploy.Source.asset(dist),
-          s3deploy.Source.jsonData('config.json', {
-            authMode: 'cognito',
-            region: this.region,
-            userPoolId: userPool.userPoolId,
-            userPoolClientId: webClient.userPoolClientId,
-            loginDomain: props.loginDomain,
-            stage: props.stage,
-            identityPoolId: identityPool.ref,
-            docsBucket: docsBucket.bucketName,
-          }),
-        ],
-        distribution,
-        distributionPaths: ['/index.html', '/config.json'],
-      });
-    } else {
-      console.warn('[infra] frontend/dist not found – run `npm run build` first to include the web app in the deploy');
-    }
-
     // ---------- Outputs ----------
-    new CfnOutput(this, 'WebUrl', { value: `https://${distribution.distributionDomainName}` });
     new CfnOutput(this, 'ApiUrl', { value: api.url });
     new CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: webClient.userPoolClientId });
